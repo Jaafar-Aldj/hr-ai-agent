@@ -1,0 +1,19 @@
+# Virtual Environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment variables & secrets
+.env
+
+# Database & local data artifacts
+data/*.db
+data/*.sqlite*
+data/chroma/
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store

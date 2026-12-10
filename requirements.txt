@@ -9,3 +9,9 @@ langchain-chroma>=0.1.4
 langchain-huggingface>=0.1.0
 sentence-transformers>=3.0.0
 fpdf2>=2.7.0
+
+mcp[cli]==1.30.0
+openai==1.75.0
+ipykernel
+httpx
+nest-asyncio==1.6.0

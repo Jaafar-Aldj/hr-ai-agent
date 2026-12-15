@@ -1,3 +1,4 @@
+import logging
 from typing import Any, Dict, List, Optional
 from app.db.database import SessionLocal
 from app.db.models import Candidate, Job
@@ -17,6 +18,7 @@ def search_resumes(
         k=top_k,
         filter=search_filter,
     )
+    logging.info(f"Semantic search for query '{query}' returned {len(results)} results.")
 
     formatted = []
     for doc, score in results:
@@ -35,16 +37,20 @@ def search_resumes(
 def build_candidate_job_match_context(candidate_id: int, job_id: int) -> Dict[str, Any]:
     db = SessionLocal()
     try:
+        logging.info(f"Building candidate-job match context for candidate {candidate_id} and job {job_id}")
         candidate = db.query(Candidate).filter(Candidate.id == candidate_id).first()
         job = db.query(Job).filter(Job.id == job_id).first()
 
         if not candidate:
+            logging.warning(f"Candidate with ID {candidate_id} not found.")
             return {"error": f"Candidate with ID {candidate_id} not found."}
         if not job:
+            logging.warning(f"Job with ID {job_id} not found.")
             return {"error": f"Job with ID {job_id} not found."}
 
         search_query = f"{job.title}. {job.description}. Requirements: {job.requirements}"
         matched_chunks = search_resumes(query=search_query, top_k=5, candidate_id=candidate_id)
+        logging.info(f"Retrieved {len(matched_chunks)} resume chunks for candidate {candidate_id} and job {job_id}")
 
         return {
             "job": {

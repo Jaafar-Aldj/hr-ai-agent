@@ -1,4 +1,5 @@
 import json
+import logging
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from mcp import ClientSession
@@ -53,6 +54,7 @@ class HRAgentOrchestrator:
     async def get_openai_tools(self, session: ClientSession) -> List[Dict[str, Any]]:
         """Fetch MCP tools and convert them to OpenAI/Groq function tool schemas."""
         tools_result = await session.list_tools()
+        logging.info(f"Retrieved {len(tools_result.tools)} tools from MCP server.")
         return [
             {
                 "type": "function",
@@ -93,6 +95,7 @@ class HRAgentOrchestrator:
         if chat_history:
             messages.extend(chat_history)
         messages.append({"role": "user", "content": user_query})
+        logging.info(f"Processing user query: {user_query}")
 
         for _step in range(self.max_steps):
             response = await self.llm_client.chat.completions.create(
@@ -101,16 +104,19 @@ class HRAgentOrchestrator:
                 tools=tools,
                 tool_choice="auto",
             )
-
+            logging.info(f"Received LLM response: {response.choices[0].message}")
+            logging.info(f"[Agent Step {_step + 1}/{self.max_steps}] Calling LLM...")
             assistant_message = response.choices[0].message
             messages.append(self._serialize_assistant_message(assistant_message))
 
             tool_calls = assistant_message.tool_calls or []
             if not tool_calls:
+                logging.info(f"[Agent Step {_step + 1}] Final response ready.")
                 return assistant_message.content or ""
 
             for tool_call in tool_calls:
                 tool_name = tool_call.function.name
+                logging.info(f"  -> Executing tool: {tool_name}({tool_call.function.arguments})")
                 try:
                     arguments = json.loads(tool_call.function.arguments or "{}")
                 except json.JSONDecodeError as exc:

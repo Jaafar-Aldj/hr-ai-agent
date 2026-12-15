@@ -1,6 +1,16 @@
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+import asyncio
+import os
 import sys
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+os.environ.setdefault("TQDM_DISABLE", "1")
+
+from datetime import datetime
+import json
+import logging
+from typing import Any, Dict, List, Optional
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
@@ -9,9 +19,22 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from app.rag.ingest import get_vectorstore
+from contextlib import redirect_stdout
+# Warm up embeddings model once at startup so tool calls are instant
+with redirect_stdout(sys.stderr):
+    get_vectorstore()
+
+
+
 from app.db.database import SessionLocal
 from app.db.models import Job, Candidate, Application, Interview
 from app.rag.retriever import build_candidate_job_match_context
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="[SERVER] %(asctime)s | %(levelname)s | %(message)s",
+)
 
 
 # Create an MCP server
@@ -78,10 +101,19 @@ def search_candidates(
         db.close()
 
 @mcp.tool()
-def evaluate_candidate_for_job(candidate_id: int, job_id: int) -> Dict[str, Any]:
+async def evaluate_candidate_for_job(candidate_id: int, job_id: int) -> str:
     """Retrieve job requirements, candidate profile, and relevant resume chunks via RAG to evaluate fit."""
-    return build_candidate_job_match_context(candidate_id=candidate_id, job_id=job_id)
-
+    
+    try:
+        with redirect_stdout(sys.stderr):
+            result = await asyncio.to_thread(
+                build_candidate_job_match_context,
+                candidate_id=candidate_id,
+                job_id=job_id,
+            )
+        return json.dumps(result, ensure_ascii=False)
+    finally:
+        pass
 @mcp.tool()
 def update_application_status(
     application_id: int,

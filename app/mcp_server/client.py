@@ -1,11 +1,11 @@
 import asyncio
+import logging
 import os
 import sys
 from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-import nest_asyncio
 from dotenv import load_dotenv
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -18,9 +18,14 @@ if str(ROOT_DIR) not in sys.path:
 from app.agent.guardrails import build_confirmation_prompt
 from app.agent.orchestrator import HRAgentOrchestrator
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s",
+)
+
 SCRIPT_DIR = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
 
-nest_asyncio.apply()
+
 load_dotenv()
 
 
@@ -55,11 +60,13 @@ class MCPGroqClient:
 
     async def connect_to_server(self, server_script_path: str = "server.py") -> None:
         """Connect to the MCP server over stdio."""
+        logging.info("Connecting to MCP server using stdio...")
         server_params = StdioServerParameters(
             command=sys.executable,
             args=[str(SCRIPT_DIR / server_script_path)],
         )
 
+        logging.info("Initializing stdio transport...")
         stdio_transport = await self.exit_stack.enter_async_context(
             stdio_client(server_params)
         )
@@ -67,17 +74,19 @@ class MCPGroqClient:
         self.session = await self.exit_stack.enter_async_context(
             ClientSession(read_stream, write_stream)
         )
-        await self.session.initialize()
-
+        await asyncio.wait_for(self.session.initialize(), timeout=30)
+    
         tools_result = await self.session.list_tools()
-        print("\nConnected to server with tools:")
+        logging.info("\nConnected to server with tools:")
         for tool in tools_result.tools:
-            print(f"  - {tool.name}: {tool.description}")
+            logging.info(f"  - {tool.name}: {tool.description}")
 
     async def process_query(self, query: str) -> str:
         """Delegate multi-step orchestration to HRAgentOrchestrator."""
         if self.session is None:
+            logging.error("MCP session is not connected. Call connect_to_server() first.")
             raise RuntimeError("MCP session is not connected. Call connect_to_server() first.")
+        logging.info(f"Processing query: {query}")
         return await self.orchestrator.run(
             session=self.session,
             user_query=query,
@@ -96,14 +105,17 @@ async def main() -> None:
     """Run a sample multi-step HR query."""
     client = MCPGroqClient()
     try:
+        logging.info("Connecting to MCP server...")
         await client.connect_to_server("server.py")
         query = (
-            "How many open jobs are there in the system, "
-            "and how many candidates have more than 5 years of experience?"
+            "Evaluate candidate 'Omar Khatib' for the best position. "
+            "Provide a structured assessment based on the candidate's resume and job requirements, "
         )
+        logging.info(f"\nQuery: {query}")
         print(f"\nQuery: {query}")
         response = await client.process_query(query)
         print(f"\nResponse:\n{response}")
+        logging.info(f"\nResponse:\n{response}")
     finally:
         await client.cleanup()
 

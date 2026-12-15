@@ -1,3 +1,4 @@
+from functools import lru_cache
 from pathlib import Path
 from pypdf import PdfReader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -11,10 +12,15 @@ from app.db.models import Candidate
 COLLECTION_NAME = "candidate_resumes"
 
 
+@lru_cache(maxsize=1)
 def get_embedding_function() -> HuggingFaceEmbeddings:
-    return HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
+    return HuggingFaceEmbeddings(
+        model_name=EMBEDDING_MODEL,
+        model_kwargs={"local_files_only": True},
+    )
 
 
+@lru_cache(maxsize=1)
 def get_vectorstore() -> Chroma:
     return Chroma(
         collection_name=COLLECTION_NAME,

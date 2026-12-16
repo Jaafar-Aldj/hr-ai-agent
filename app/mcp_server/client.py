@@ -4,7 +4,7 @@ import os
 import sys
 from contextlib import AsyncExitStack
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
 from mcp import ClientSession, StdioServerParameters
@@ -16,7 +16,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from app.agent.guardrails import build_confirmation_prompt
-from app.agent.orchestrator import HRAgentOrchestrator
+from app.agent.orchestrator import ConfirmationCallback, HRAgentOrchestrator
 
 logging.basicConfig(
     level=logging.INFO,
@@ -81,17 +81,30 @@ class MCPGroqClient:
         for tool in tools_result.tools:
             logging.info(f"  - {tool.name}: {tool.description}")
 
-    async def process_query(self, query: str) -> str:
-        """Delegate multi-step orchestration to HRAgentOrchestrator."""
-        if self.session is None:
-            logging.error("MCP session is not connected. Call connect_to_server() first.")
-            raise RuntimeError("MCP session is not connected. Call connect_to_server() first.")
-        logging.info(f"Processing query: {query}")
-        return await self.orchestrator.run(
-            session=self.session,
+    async def process_query(
+        self,
+        query: str,
+        chat_history: Optional[List[Dict[str, Any]]] = None,
+        confirm_callback: Optional[ConfirmationCallback] = None,
+    ) -> str:
+        """Process a user query using the HR Agent orchestrator and MCP tools."""
+        if not self.session or not self.orchestrator:
+            raise RuntimeError("MCP session is not initialized. Call connect_to_server() first.")
+        
+        active_callback = confirm_callback or cli_confirm_callback
+
+        response = await self.orchestrator.run(
             user_query=query,
-            confirm_callback=cli_confirm_callback,
+            chat_history=chat_history,
+            session=self.session,
+            confirm_callback=active_callback
         )
+
+        if chat_history is not None:
+            chat_history.append({"role": "user", "content": query})
+            chat_history.append({"role": "assistant", "content": response})
+
+        return response
 
     async def cleanup(self) -> None:
         """Close MCP session and LLM client cleanly."""
@@ -102,20 +115,23 @@ class MCPGroqClient:
 
 
 async def main() -> None:
-    """Run a sample multi-step HR query."""
+    """Run an interactive HR Agent CLI session with persistent chat history."""
     client = MCPGroqClient()
+    chat_history: List[Dict[str, Any]] = []
     try:
-        logging.info("Connecting to MCP server...")
         await client.connect_to_server("server.py")
-        query = (
-            "Evaluate candidate 'Omar Khatib' for the best position. "
-            "Provide a structured assessment based on the candidate's resume and job requirements, "
-        )
-        logging.info(f"\nQuery: {query}")
-        print(f"\nQuery: {query}")
-        response = await client.process_query(query)
-        print(f"\nResponse:\n{response}")
-        logging.info(f"\nResponse:\n{response}")
+        print("\nHR Agent ready! Type 'exit' or 'quit' to stop.\n")
+
+        while True:
+            user_input = input("You: ").strip()
+            if not user_input:
+                continue
+            if user_input.lower() in {"exit", "quit"}:
+                print("Goodbye!")
+                break
+
+            response = await client.process_query(user_input, chat_history=chat_history)
+            print(f"\nAgent:\n{response}\n")
     finally:
         await client.cleanup()
 

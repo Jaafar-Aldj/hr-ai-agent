@@ -73,30 +73,43 @@ def search_candidates(
     min_experience: int = 0,
     application_status: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """Search candidates by minimum years of experience, optional job_id, and optional application status."""
+    """Search candidates by minimum years of experience, optional job_id, and optional application status, including their applications."""
     db = SessionLocal()
     try:
         query = db.query(Candidate).filter(Candidate.years_of_experience >= min_experience)
-        
+
         if job_id is not None or application_status is not None:
             query = query.join(Application, Candidate.id == Application.candidate_id)
             if job_id is not None:
                 query = query.filter(Application.job_id == job_id)
             if application_status is not None:
                 query = query.filter(Application.status == application_status)
-        
+
         candidates = query.distinct().all()
-        return [
-            {
-                "id": candidate.id, 
-                "full_name": candidate.full_name, 
-                "email": candidate.email,
-                "years_of_experience": candidate.years_of_experience, 
-                "current_role": candidate.current_role,
-                "resume_filename": candidate.resume_filename,
-            } 
-            for candidate in candidates
-        ]
+        results = []
+        for candidate in candidates:
+            apps = [
+                {
+                    "application_id": app.id,
+                    "job_id": app.job_id,
+                    "status": app.status,
+                    "notes": app.notes,
+                }
+                for app in candidate.applications
+                if job_id is None or app.job_id == job_id
+            ]
+            results.append(
+                {
+                    "id": candidate.id,
+                    "full_name": candidate.full_name,
+                    "email": candidate.email,
+                    "years_of_experience": candidate.years_of_experience,
+                    "current_role": candidate.current_role,
+                    "resume_filename": candidate.resume_filename,
+                    "applications": apps,
+                }
+            )
+        return results
     finally:
         db.close()
 

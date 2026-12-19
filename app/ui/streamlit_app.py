@@ -220,6 +220,95 @@ def load_database_tables() -> Dict[str, pd.DataFrame]:
     finally:
         db.close()
 
+def build_approval_context(tool_name: str, tool_args: Dict[str, Any]) -> Dict[str, Any]:
+    """Enrich pending HITL tool arguments with human-readable records from SQLite."""
+    db = SessionLocal()
+    try:
+        app_id = tool_args.get("application_id")
+        application = db.query(Application).filter(Application.id == app_id).first() if app_id is not None else None
+        candidate = (
+            db.query(Candidate).filter(Candidate.id == application.candidate_id).first()
+            if application
+            else None
+        )
+        job = db.query(Job).filter(Job.id == application.job_id).first() if application else None
+        interviews = (
+            db.query(Interview).filter(Interview.application_id == application.id).all()
+            if application
+            else []
+        )
+
+        return {
+            "application": application,
+            "candidate": candidate,
+            "job": job,
+            "interviews": interviews,
+        }
+    finally:
+        db.close()
+
+
+def render_hitl_card(bridge: StreamlitAgentBridge, pending: Dict[str, Any]) -> None:
+    tool_name = pending["tool_name"]
+    args = pending["tool_args"]
+    ctx = build_approval_context(tool_name, args)
+
+    candidate = ctx["candidate"]
+    job = ctx["job"]
+    application = ctx["application"]
+    interviews = ctx["interviews"]
+
+    with st.container(border=True):
+        st.warning(f"⚠️ **تأكيد بشري مطلوب قبل التنفيذ** — الإجراء: `{tool_name}`")
+
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown(f"**المرشح:** {candidate.full_name if candidate else 'غير محدد'}")
+            st.markdown(f"**الوظيفة:** {job.title if job else 'غير محددة'} (Job ID: {job.id if job else '-'})")
+            st.markdown(f"**رقم الطلب:** `{args.get('application_id', '-')}`")
+        with c2:
+            if tool_name == "update_application_status":
+                prev_status = application.status if application else "غير معروف"
+                new_status = args.get("new_status", "-")
+                notes = args.get("notes") or "لا توجد ملاحظات إضافية"
+                st.markdown(f"**الحالة الحالية:** `{prev_status}`")
+                st.markdown(f"**الحالة الجديدة:** `{new_status}`")
+                st.markdown(f"**الملاحظات:** {notes}")
+            elif tool_name == "schedule_interview":
+                st.markdown(f"**المقابل:** {args.get('interviewer_name', '-')}")
+                st.markdown(f"**الموعد:** `{args.get('scheduled_at_iso', '-')}`")
+                st.markdown(f"**الطريقة:** {args.get('mode', 'Online')}")
+
+        if interviews:
+            interview_lines = [
+                f"- مقابلة #{iv.id} مع **{iv.interviewer_name}** بتاريخ `{iv.scheduled_at.strftime('%Y-%m-%d %H:%M')}` ({iv.status})"
+                for iv in interviews
+            ]
+            st.info("**مقابلات مرتبطة بهذا الطلب في النظام:**\n" + "\n".join(interview_lines))
+
+        with st.expander("عرض المعاملات الخام (JSON)"):
+            st.json(args)
+
+        col_approve, col_reject = st.columns(2)
+        with col_approve:
+            if st.button("✅ Approve & Execute", type="primary", use_container_width=True):
+                bridge.resolve_approval(True)
+                if st.session_state.active_future is not None:
+                    reply = bridge.await_pending_future_completion(st.session_state.active_future)
+                    if st.session_state.active_future.done():
+                        st.session_state.active_future = None
+                        st.session_state.messages.append({"role": "assistant", "content": reply})
+                st.rerun()
+        with col_reject:
+            if st.button("❌ Reject Action", use_container_width=True):
+                bridge.resolve_approval(False)
+                if st.session_state.active_future is not None:
+                    reply = bridge.await_pending_future_completion(st.session_state.active_future)
+                    if st.session_state.active_future.done():
+                        st.session_state.active_future = None
+                        st.session_state.messages.append({"role": "assistant", "content": reply})
+                st.rerun()
+
 
 # ---------------------------------------------------------------------------
 # 3. واجهة المستخدم الرئيسية
@@ -250,27 +339,7 @@ with chat_col:
     pending = bridge.get_pending_approval()
     if pending:
         with st.container(border=True):
-            st.warning(f"⚠️ **Human-in-the-Loop Approval Required:** `{pending['tool_name']}`")
-            st.json(pending["tool_args"])
-            col_approve, col_reject = st.columns(2)
-            with col_approve:
-                if st.button("✅ Approve & Execute", type="primary", use_container_width=True):
-                    bridge.resolve_approval(True)
-                    if st.session_state.active_future is not None:
-                        reply = bridge.await_pending_future_completion(st.session_state.active_future)
-                        if st.session_state.active_future.done():
-                            st.session_state.active_future = None
-                            st.session_state.messages.append({"role": "assistant", "content": reply})
-                    st.rerun()
-            with col_reject:
-                if st.button("❌ Reject Action", use_container_width=True):
-                    bridge.resolve_approval(False)
-                    if st.session_state.active_future is not None:
-                        reply = bridge.await_pending_future_completion(st.session_state.active_future)
-                        if st.session_state.active_future.done():
-                            st.session_state.active_future = None
-                            st.session_state.messages.append({"role": "assistant", "content": reply})
-                    st.rerun()
+            render_hitl_card(bridge, pending)
 
     prompt = st.chat_input(
         "Ask about candidates, evaluate resumes, or schedule interviews...",

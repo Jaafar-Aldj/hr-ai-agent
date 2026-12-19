@@ -32,6 +32,7 @@ MCP Server over stdio (app/mcp_server/server.py)
 | `draft_candidate_email` | Drafts a candidate email (draft only, never sent externally) | No |
 | `update_application_status` | Updates application status and review notes | **Yes** |
 | `schedule_interview` | Schedules an interview (ISO-8601) and updates status | **Yes** |
+| `list_interviews` | Lists scheduled interviews with candidate, job, and timing details | No |
 
 ## 🚀 Getting Started
 
@@ -58,12 +59,17 @@ python -m app.rag.ingest
 ```
 
 ### 4. Run the Application
-- **Web Interface (Streamlit):**
+- **MCP Inspector (for debugging tools):**
+```bash
+mcp dev app/mcp_server/server.py
+```
+
+- **Web Interface (Streamlit — spawns MCP server over stdio automatically):**
 ```bash
 streamlit run app/ui/streamlit_app.py
 ```
 
-- **CLI Mode:**
+- **CLI Mode (spawns MCP server over stdio automatically):**
 ```bash
 python app/mcp_server/client.py
 ```

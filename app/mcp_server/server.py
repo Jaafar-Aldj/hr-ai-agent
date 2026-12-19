@@ -241,6 +241,49 @@ def draft_candidate_email(candidate_id: int, purpose: str, details: str) -> Dict
     finally:
         db.close()
 
+@mcp.tool()
+def list_interviews(
+    application_id: Optional[int] = None,
+    candidate_id: Optional[int] = None,
+    status: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """List scheduled/completed/cancelled interviews with candidate and job details."""
+    db = SessionLocal()
+    try:
+        query = (
+            db.query(Interview, Application, Candidate, Job)
+            .join(Application, Interview.application_id == Application.id)
+            .join(Candidate, Application.candidate_id == Candidate.id)
+            .join(Job, Application.job_id == Job.id)
+        )
+
+        if application_id is not None:
+            query = query.filter(Interview.application_id == application_id)
+        if candidate_id is not None:
+            query = query.filter(Candidate.id == candidate_id)
+        if status is not None:
+            query = query.filter(Interview.status == status)
+
+        rows = query.order_by(Interview.scheduled_at.asc()).all()
+        return [
+            {
+                "interview_id": interview.id,
+                "application_id": app.id,
+                "candidate_id": candidate.id,
+                "candidate_name": candidate.full_name,
+                "job_id": job.id,
+                "job_title": job.title,
+                "interviewer_name": interview.interviewer_name,
+                "scheduled_at": interview.scheduled_at.isoformat(),
+                "mode": interview.mode,
+                "status": interview.status,
+                "feedback": interview.feedback,
+            }
+            for interview, app, candidate, job in rows
+        ]
+    finally:
+        db.close()
+
 # Run the server
 if __name__ == "__main__":
     transport = sys.argv[1] if len(sys.argv) > 1 else "stdio"

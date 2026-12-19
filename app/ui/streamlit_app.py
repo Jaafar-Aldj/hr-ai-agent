@@ -1,5 +1,5 @@
 import asyncio
-import queue
+import re
 import sys
 import threading
 from pathlib import Path
@@ -15,6 +15,8 @@ if str(ROOT_DIR) not in sys.path:
 from app.db.database import SessionLocal
 from app.db.models import Application, Candidate, Interview, Job
 from app.mcp_server.client import MCPGroqClient
+from app.config import RESUMES_DIR
+from app.rag.ingest import ingest_candidate_resume
 
 st.set_page_config(
     page_title="HR AI Agent | MCP + RAG",
@@ -309,6 +311,73 @@ def render_hitl_card(bridge: StreamlitAgentBridge, pending: Dict[str, Any]) -> N
                         st.session_state.messages.append({"role": "assistant", "content": reply})
                 st.rerun()
 
+def _safe_pdf_filename(full_name: str, original_name: str) -> str:
+    stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", full_name.strip().lower()).strip("_") or "candidate"
+    orig_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", Path(original_name).stem.lower()).strip("_")
+    return f"{stem}_{orig_stem or 'cv'}.pdf"
+
+
+def upload_candidate_resume_flow(
+    full_name: str,
+    email: str,
+    phone: str,
+    years_exp: int,
+    current_role: str,
+    job_id: int,
+    notes: str,
+    uploaded_pdf: Any,
+) -> tuple[bool, str]:
+    db = SessionLocal()
+    try:
+        candidate = db.query(Candidate).filter(Candidate.email == email.strip().lower()).first()
+        filename = _safe_pdf_filename(full_name, uploaded_pdf.name)
+        target_path = RESUMES_DIR / filename
+        target_path.write_bytes(uploaded_pdf.getbuffer())
+
+        if candidate is None:
+            candidate = Candidate(
+                full_name=full_name.strip(),
+                email=email.strip().lower(),
+                phone=phone.strip() or None,
+                years_of_experience=years_exp,
+                current_role=current_role.strip() or None,
+                resume_filename=filename,
+            )
+            db.add(candidate)
+            db.flush()
+        else:
+            candidate.full_name = full_name.strip()
+            candidate.phone = phone.strip() or candidate.phone
+            candidate.years_of_experience = years_exp
+            candidate.current_role = current_role.strip() or candidate.current_role
+            candidate.resume_filename = filename
+
+        existing_app = (
+            db.query(Application)
+            .filter(Application.candidate_id == candidate.id, Application.job_id == job_id)
+            .first()
+        )
+        if existing_app is None:
+            app_row = Application(
+                job_id=job_id,
+                candidate_id=candidate.id,
+                status="applied",
+                notes=notes.strip() or "Uploaded via Streamlit resume intake.",
+            )
+            db.add(app_row)
+        elif notes.strip():
+            existing_app.notes = f"{existing_app.notes}\n{notes.strip()}".strip() if existing_app.notes else notes.strip()
+
+        db.commit()
+        db.refresh(candidate)
+
+        chunks_count = ingest_candidate_resume(candidate.id)
+        return True, f"تم حفظ السيرة وفهرسة {chunks_count} مقطعاً للمرشح {candidate.full_name} (ID={candidate.id})."
+    except Exception as exc:
+        db.rollback()
+        return False, f"تعذر رفع أو فهرسة السيرة الذاتية: {exc}"
+    finally:
+        db.close()
 
 # ---------------------------------------------------------------------------
 # 3. واجهة المستخدم الرئيسية
@@ -362,6 +431,7 @@ with chat_col:
             st.session_state.active_future = None
             st.session_state.messages.append({"role": "assistant", "content": reply})
         st.rerun()
+    
 
 with db_col:
     st.subheader("🗄️ Live HR Database (SQLite)")
@@ -378,3 +448,45 @@ with db_col:
         st.dataframe(tables["candidates"], use_container_width=True, hide_index=True)
     with tab_jobs:
         st.dataframe(tables["jobs"], use_container_width=True, hide_index=True)
+    with st.expander("📄 Upload Candidate Resume (PDF -> RAG)", expanded=False):
+        db = SessionLocal()
+        try:
+            open_jobs = db.query(Job).filter(Job.status == "open").all()
+            job_options = {f"{j.title} (ID {j.id})": j.id for j in open_jobs}
+        finally:
+            db.close()
+
+        with st.form("upload_resume_form", clear_on_submit=True):
+            full_name = st.text_input("Full Name")
+            email = st.text_input("Email")
+            phone = st.text_input("Phone (optional)")
+            c_exp, c_role = st.columns(2)
+            with c_exp:
+                years_exp = st.number_input("Years of Experience", min_value=0, max_value=40, value=1)
+            with c_role:
+                current_role = st.text_input("Current Role")
+
+            selected_job_label = st.selectbox("Target Job", options=list(job_options.keys()) or ["No open jobs"])
+            notes = st.text_area("Initial Notes (optional)", height=70)
+            uploaded_pdf = st.file_uploader("Resume PDF", type=["pdf"])
+
+            submitted = st.form_submit_button("Save & Index Resume", type="primary", use_container_width=True)
+            if submitted:
+                if not full_name.strip() or not email.strip() or uploaded_pdf is None or not job_options:
+                    st.error("يرجى إدخال الاسم والبريد الإلكتروني واختيار وظيفة مفتوحة وملف PDF.")
+                else:
+                    ok, msg = upload_candidate_resume_flow(
+                        full_name=full_name,
+                        email=email,
+                        phone=phone,
+                        years_exp=int(years_exp),
+                        current_role=current_role,
+                        job_id=job_options[selected_job_label],
+                        notes=notes,
+                        uploaded_pdf=uploaded_pdf,
+                    )
+                    if ok:
+                        st.success(msg)
+                        st.rerun()
+                    else:
+                        st.error(msg)

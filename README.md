@@ -38,7 +38,7 @@ MCP Server over stdio (app/mcp_server/server.py)
 
 ### 1. Clone & Setup Environment
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/Jaafar-Aldj/hr-ai-agent.git
 cd HR_Agent
 python -m venv .venv
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate

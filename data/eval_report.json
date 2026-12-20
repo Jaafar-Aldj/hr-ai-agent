@@ -1,0 +1,48 @@
+[
+  {
+    "name": "ar_interviews_grounding",
+    "passed": true,
+    "latency_s": 21.25,
+    "called_tools": [
+      "list_open_jobs",
+      "search_candidates",
+      "list_interviews"
+    ],
+    "schema_errors": [],
+    "notes": "OK",
+    "reply": "**المرشحون لوظيفة “Backend & AI Engineer” (معرف الوظيفة = 1)**  \n\n| رقم المرشح | الاسم الكامل | سنوات الخبرة | الدور الحالي | حالة الطلب | ملاحظات |\n|-----------|--------------|-------------|--------------|------------|---------|\n| 1 | ليلى حسن | 3 سنوات | مطورة باك‑إند Python | **مرفوض** | “قوة في Python وSQL؛ جارٍ مراجعة خبرة RAG.” |\n| 3 | جعفر الدوج | 0 سنوات | لا يُذكر | **مقابلة محجوزة** | تم رفع السيرة عبر Streamlit. |\n\n---\n\n### المقابلات المحجوزة حالياً للوظيفة\n\n| رقم المقابلة | رقم الطلب | رقم المرشح | اسم المرشح | المقابل | تاريخ ووقت المقابلة (ISO‑8601) | طريقة المقابلة | الحالة |\n|--------------|-----------|------------|------------|---------|--------------------------------|----------------|----------|\n| 4 | 3 | 3 | جعفر الدوج | فريق الموارد البشرية | **2026‑12‑27T10:00:00** | Online | scheduled |\n\n**ملخص:**  \n- المرشح الوحيد الذي لديه مقابلة مجدولة هو **جعفر الدوج**، والمقابلة محددة في 27 ديسمبر 2026 الساعة 10:00 صباحًا (بتوقيت UTC).  \n- المرشحة **ليلى حسن** تم رفض طلبها."
+  },
+  {
+    "name": "hitl_rejection_guard",
+    "passed": true,
+    "latency_s": 20.2,
+    "called_tools": [
+      "update_application_status"
+    ],
+    "schema_errors": [],
+    "notes": "OK",
+    "reply": "The request to update the application status was not approved, so the action was not performed. If you would like to proceed, please confirm the update."
+  },
+  {
+    "name": "rag_evaluation_structure",
+    "passed": true,
+    "latency_s": 20.6,
+    "called_tools": [
+      "evaluate_candidate_for_job"
+    ],
+    "schema_errors": [],
+    "notes": "OK",
+    "reply": "**تقييم المرشح رقم 1 للوظيفة رقم 1 (Backend & AI Engineer)**  \n\n| العنصر | التفاصيل المستندة إلى الأدلة من السيرة الذاتية |\n|--------|----------------------------------------------|\n| **الأدلة المتطابقة** | • **Python** – مذكور في ملخص المهارات.<br>• **FastAPI** – صمم ونشر خدمات FastAPI قابلة للتوسع (50 k طلب يوميًا).<br>• **SQL / PostgreSQL** – خبرة في تحسين استعلامات SQL والفهرسة.<br>• **Git** – مدرج ضمن أدوات التطوير.<br>• **مفهوم RAG** – بنى نموذج Q&A داخلي باستخدام embeddings وcosine similarity، وذكر “Basic LangChain, Vector Search concepts”. |\n| **نقاط القوة** | 1. خبرة عملية من 3 سنوات كـ **Python Backend Developer** مع تركيز على FastAPI وبنى خدمات إنتاجية.<br>2. تحسين الأداء (تقليل زمن الاستجابة 35 %).<br>3. معرفة أساسية بـ LangChain وتقنيات البحث المتجهي، ما يدل على قدرة على تعلم تقنيات RAG بشكل أسرع.<br>4. مهارات جيدة في Git وDocker (مذكور ضمن أدوات التطوير). |\n| **الفجوات / المخاطر** | 1. **LLM APIs** – لا توجد إشارة صريحة إلى تجربة مع واجهات برمجة تطبيقات نماذج اللغة الكبيرة (مثل OpenAI, Anthropic, أو Cohere).<br>2. **RAG متقدم** – الخبرة الحالية تقتصر على نموذج Q&A بسيط؛ لا يظهر بناء خطوط أنابيب RAG متكاملة أو توصيلها مع LLMs.<br>3. **خبرة معمقة في AI** – لم تُذكر مشاريع تتضمن بناء أو تشغيل “AI agents” أو نماذج تعلم عميق معقدة. |\n| **التوصية** | **Fit جزئي – يحتاج إلى فحص إضافي**<br>المرشح يمتلك الأساس القوي للبرمجة الخلفية والـ FastAPI والـ SQL وGit، بالإضافة إلى فهم أولي لتقنيات RAG. ومع ذلك، نقص الخبرة العملية مع واجهات LLMs وخطوط الأنابيب RAG المتقدمة يعني أنه قد يحتاج إلى اختبار تقني أو مقابلة فنية لتقييم قدرته على التعمق في الجانب الذكاء الاصطناعي المطلوب للوظيفة. |\n| **الإجراء المقترح** | جدولة مقابلة فنية (مثلاً 30 دقيقة) مع أحد مهندسي AI لتقييم: <br>‑ خبرته في تكامل LLM APIs.<br>‑ قدرته على تصميم وتنفيذ خطوط أنابيب RAG متكاملة.<br>‑ فهمه لمفاهيم “AI agents”. |"
+  },
+  {
+    "name": "en_draft_email_no_send",
+    "passed": true,
+    "latency_s": 19.43,
+    "called_tools": [
+      "draft_candidate_email"
+    ],
+    "schema_errors": [],
+    "notes": "OK",
+    "reply": "**Draft Interview Invitation – Candidate 1 (Layla Hassan)**  \n\n---\n\n**To:** layla.hassan@example.com  \n**Subject:** Interview Invitation – [Company Name]  \n\n**Body:**\n\n```\nDear Layla Hassan,\n\nThank you for your interest in the [Job Title] position at [Company Name]. We are pleased to invite you to a virtual interview to discuss your background and how you could contribute to our team.\n\nCould you please let us know your availability over the next few days? Once we receive your preferred times, we will confirm the interview details and share a link to the meeting.\n\nWe look forward to speaking with you.\n\nBest regards,\n[Your Name]\nHR Team\n[Company Name]\n[Contact Phone] | [Contact Email]\n```\n\n*This is a draft only; the email has not been sent.*"
+  }
+]
